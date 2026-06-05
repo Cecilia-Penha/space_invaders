@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="utf-8">
+        <title>Space Invaders</title>
+        <style>
+            body {
+                margin: 0;
+                overflow: hidden;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="healthBarContainer" 
+        style="
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            width: 200px;
+            height: 20px;
+            border: 2px solid white;">
+            <div id="healthBar" style="
+                width: 100%;
+                height: 100%;
+                background: lime;"></div>
+        </div>
+        <script type="module">
+            import * as THREE from 'https://unpkg.com/three@0.180.0/build/three.module.js';
+            const scene = new THREE.Scene();
+            const textureLoader = new THREE.TextureLoader();
+            const bgTexture = textureLoader.load("images/background.jpg");
+            bgTexture.wrapS = THREE.RepeatWrapping;
+            bgTexture.wrapT = THREE.RepeatWrapping;
+            bgTexture.repeat.set(4, 4);
+            scene.background = bgTexture;
+
+            //configuracao camera: 75 fov, dividir para alinhar com a janela, nao mostrar objetos muito perto ou muito longe
+            const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+
+            const renderer = new THREE.WebGLRenderer();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+            camera.position.z = 20;
+            scene.add(camera);
+
+            //nave
+            const shipGeometry = new THREE.PlaneGeometry(2,1);
+            const shipTexture = textureLoader.load("images/ship2.png")
+            const shipMaterial = new THREE.MeshBasicMaterial({map:shipTexture, transparent:true});
+            const ship = new THREE.Mesh(shipGeometry,shipMaterial);
+            ship.position.y = -8;
+            scene.add(ship);
+
+            //movimento nave
+            let left,right = false;
+            document.addEventListener("keydown", (event) => {
+                if(event.key === "ArrowLeft") left = true;
+                if(event.key === "ArrowRight") right = true;
+            });
+            document.addEventListener("keyup", (event) => {
+                if(event.key === "ArrowLeft") left = false;
+                if(event.key === "ArrowRight") right = false;
+            });
+
+            //inimigos matriz
+            const enemies =[];
+            const enemyTexture = textureLoader.load("images/enemy2.png");
+            for(let row = 0; row < 4; row++) {
+                for(let col = 0; col < 8; col++) {
+                    const enemy = new THREE.Mesh(
+                        new THREE.PlaneGeometry(1,1),
+                        new THREE.MeshBasicMaterial({
+                            map: enemyTexture, 
+                            transparent: true
+                        })
+                    );
+                    enemy.position.x = col * 2 - 7;
+                    enemy.position.y = row * 2 + 2;
+                    scene.add(enemy);
+                    enemies.push(enemy);
+                }
+            }
+            let enemyDirection = 1;
+
+            //tiros
+            const bullets =[];
+            //espaco cria um tiro
+            document.addEventListener("keydown", (event) => {
+            if(event.code === "Space"){
+                const bullet = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.2,0.8,0.2),
+                    new THREE.MeshBasicMaterial({
+                        color: 0xffff00
+                    })
+                );
+                bullet.position.copy(ship.position);
+                bullet.position.y += 1;
+                scene.add(bullet);
+                bullets.push(bullet);
+            }
+            });
+
+            //vida nave
+            let playerHealth = 3;
+
+            //tiro inimigo
+            const enemyBullets = [];
+            function enemyShoot(){
+                if(enemies.length === 0) return;
+                const shooter = enemies[Math.floor(Math.random() * enemies.length)]; //escolhe aleatorio
+                const bullet = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.2,0.8,0.2),
+                    new THREE.MeshBasicMaterial({
+                        color: 0xff00ff
+                    })
+                );
+                bullet.position.copy(shooter.position);
+                bullet.position.y -= 1;
+                scene.add(bullet);
+                enemyBullets.push(bullet);
+            }
+
+            function animate() {
+                requestAnimationFrame(animate);
+
+                //move nave
+                if (left)
+                    ship.position.x -= 0.2;
+                if (right)
+                    ship.position.x += 0.2;
+                ship.position.x = Math.max(-10, Math.min(10, ship.position.x));
+                //move inimigos
+                let moveDown = false;
+                enemies.forEach(enemy => {
+                    //mover para o lado e depois para baixo
+                    enemy.position.x += 0.02 * enemyDirection;
+                    if(enemy.position.x > 8 || enemy.position.x < -8)
+                        moveDown = true;
+                });
+
+                if(moveDown){
+                    enemyDirection *= -1;
+                    enemies.forEach(enemy => {
+                        enemy.position.y -= 1;
+                    });
+                }
+            for(let i = enemies.length - 1; i >= 0; i--){
+                if(enemies[i].position.y <= ship.position.y + 1){
+                    alert("GAME OVER");
+                    location.reload();
+                }
+            }
+            //limite tiros
+            for(let i = bullets.length - 1; i >= 0; i--){
+                bullets[i].position.y += 0.3;
+                if(bullets[i].position.y > 20){
+                    scene.remove(bullets[i]);
+                    bullets.splice(i,1);
+                }
+            }
+            //colisao tiro/inimigo
+            for(let i = bullets.length - 1; i >= 0; i--){
+                const bullet = bullets[i];
+                for(let j = enemies.length - 1; j >= 0; j--){
+                    const enemy = enemies[j];
+                    const dx = bullet.position.x - enemy.position.x;
+                    const dy = bullet.position.y - enemy.position.y;
+                    const distance = Math.sqrt(dx*dx + dy*dy);
+                    //calcula distancia e remove se acertou
+                    if(distance < 0.8){
+                        scene.remove(bullet);
+                        scene.remove(enemy);
+                        bullets.splice(i,1);
+                        enemies.splice(j,1);
+                        break;
+                    }}}
+
+                //move tiro inimigo
+                for(let i = enemyBullets.length - 1; i >= 0; i--){
+                    enemyBullets[i].position.y -= 0.15;
+                    if(enemyBullets[i].position.y < -20){
+                        scene.remove(enemyBullets[i]);
+                        enemyBullets.splice(i,1);
+                    }
+                }
+                function updateHealthBar(){
+                    const healthBar = document.getElementById("healthBar");
+                    healthBar.style.width = (playerHealth / 3 * 100) + "%";
+                }
+
+                //colisao tiro/nave
+                for(let i = enemyBullets.length - 1; i >= 0; i--){
+                    const bullet = enemyBullets[i];
+                    const dx = bullet.position.x - ship.position.x;
+                    const dy = bullet.position.y - ship.position.y;
+                    const distance = Math.sqrt(dx*dx + dy*dy); //calcula colisao
+                    if(distance < 1){
+                        scene.remove(bullet);
+                        enemyBullets.splice(i,1);
+                        playerHealth--;
+                        updateHealthBar();
+                        if(playerHealth <= 0){
+                            alert("GAME OVER");
+                            location.reload();
+                        }}}
+                
+                if (enemies.length == 0){
+                    alert("YOU WIN!!");
+                    location.reload();
+                }
+                renderer.render(scene, camera);
+            };
+            setInterval(enemyShoot, 1000); //tiro por segundo
+            animate();
+        </script>
+    </body>
+</html>
